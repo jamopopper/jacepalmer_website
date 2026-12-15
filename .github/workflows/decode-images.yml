@@ -1,0 +1,35 @@
+name: Decode uploaded images
+
+on:
+  push:
+    paths:
+      - 'images-incoming/**'
+
+permissions:
+  contents: write
+
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode base64 images into images/
+        run: |
+          shopt -s nullglob
+          files=(images-incoming/*.b64)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "Nothing to decode."
+            exit 0
+          fi
+          mkdir -p images
+          for f in "${files[@]}"; do
+            out="images/$(basename "$f" .b64)"
+            base64 -d "$f" > "$out"
+            rm "$f"
+            echo "Decoded $f -> $out"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Decode uploaded images"
+          git push
