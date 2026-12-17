@@ -15,15 +15,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Decode base64 images into images/
         run: |
-          shopt -s nullglob
-          files=(images-incoming/*.b64)
+          shopt -s nullglob globstar
+          files=(images-incoming/**/*.b64)
           if [ ${#files[@]} -eq 0 ]; then
             echo "Nothing to decode."
             exit 0
           fi
-          mkdir -p images
           for f in "${files[@]}"; do
-            out="images/$(basename "$f" .b64)"
+            rel="${f#images-incoming/}"
+            out="images/${rel%.b64}"
+            mkdir -p "$(dirname "$out")"
             base64 -d "$f" > "$out"
             rm "$f"
             echo "Decoded $f -> $out"
