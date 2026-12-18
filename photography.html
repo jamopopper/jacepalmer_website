@@ -206,15 +206,53 @@
                     }
                     slide.appendChild(img);
                     strip.appendChild(slide);
-                    queue.push({ img: img, file: file });
+                    queue.push({ img: img, file: file, slide: slide, started: false });
                 }
                 gallery.appendChild(strip);
 
-                let nextUp = 0;
+                // Windowed loading: load the first 11, then always keep
+                // 10 ahead of the photo being viewed loaded. After a jump
+                // (e.g. skip to end), load nearest-first around the photo
+                // being viewed, so the previous photos fill in backwards
+                // from the closest one.
+                const LOAD_AHEAD = 10;
                 let inFlight = 0;
+                let currentIdx = 0;
+                let horizon = Math.min(queue.length - 1, LOAD_AHEAD);
+
+                function measureCurrent() {
+                    const wide = document.body.classList.contains("wide");
+                    const center = wide ? window.innerWidth / 2 : window.innerHeight / 2;
+                    let best = 0;
+                    let bestDist = Infinity;
+                    for (let i = 0; i < queue.length; i++) {
+                        const r = queue[i].slide.getBoundingClientRect();
+                        const mid = wide ? r.left + r.width / 2 : r.top + r.height / 2;
+                        const dist = Math.abs(mid - center);
+                        if (dist < bestDist) {
+                            bestDist = dist;
+                            best = i;
+                        }
+                    }
+                    return best;
+                }
+
                 function pumpLoads() {
-                    while (nextUp < queue.length && inFlight < 5) {
-                        const entry = queue[nextUp++];
+                    while (inFlight < 5) {
+                        let pick = -1;
+                        let pickDist = Infinity;
+                        for (let i = 0; i <= horizon; i++) {
+                            if (queue[i].started) continue;
+                            const dist = Math.abs(i - currentIdx);
+                            // Nearest first; on a tie prefer the photo ahead.
+                            if (dist < pickDist || (dist === pickDist && i > currentIdx)) {
+                                pick = i;
+                                pickDist = dist;
+                            }
+                        }
+                        if (pick === -1) return;
+                        const entry = queue[pick];
+                        entry.started = true;
                         inFlight++;
                         let settled = false;
                         const settle = function () {
@@ -235,6 +273,19 @@
                         entry.img.src = PORTFOLIO_DIR + entry.file;
                     }
                 }
+
+                let loadRaf = null;
+                function updateLoadWindow() {
+                    loadRaf = null;
+                    currentIdx = measureCurrent();
+                    horizon = Math.max(horizon, Math.min(queue.length - 1, currentIdx + LOAD_AHEAD));
+                    pumpLoads();
+                }
+                function requestLoadWindow() {
+                    if (loadRaf === null) loadRaf = requestAnimationFrame(updateLoadWindow);
+                }
+                window.addEventListener("scroll", requestLoadWindow, { passive: true });
+                window.addEventListener("resize", requestLoadWindow);
                 pumpLoads();
             }
 
